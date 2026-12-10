@@ -91,6 +91,18 @@ jobs:
             echo "::error::CI has credentials for claude-code only, not '$AGENT_TYPE'."; exit 1
           fi
 
+      - name: Check provider credentials
+        id: provider_preflight
+        if: ${{ inputs.lane == 'provider' || inputs.lane == 'agentic' }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "missing=true" >>"$GITHUB_OUTPUT"
+            echo "::error::The e2e-provider environment has no ANTHROPIC_API_KEY secret."
+            exit 1
+          fi
+
       - name: Set up uv
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
@@ -151,13 +163,21 @@ jobs:
       - name: Summarise the run
         id: summary
         if: ${{ always() }}
+        env:
+          PROVIDER_KEY_MISSING: ${{ steps.provider_preflight.outputs.missing }}
         run: |
+          if [ "$PROVIDER_KEY_MISSING" = true ]; then
+            line="$LANE lane: not run (missing ANTHROPIC_API_KEY in e2e-provider)"
+            printf 'line=%s\n' "$line" >>"$GITHUB_OUTPUT"
+            printf '### %s\n' "$line" >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           node --experimental-strip-types console/tooling-e2e/src/ci-summary.ts \
             "$OUT/junit.xml" "$LANE" "$LANE lane" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Scan the output for secrets
         id: scan
-        if: ${{ always() }}
+        if: ${{ always() && steps.provider_preflight.outputs.missing != 'true' }}
         run: |
           [ -d "$OUT" ] || { echo "No output to scan."; exit 1; }
           # The stack script scans for the secrets it generated, the provider
