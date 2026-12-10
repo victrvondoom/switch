@@ -82,6 +82,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - name: Check the inputs
+        id: lane_inputs
         env:
           AGENT_TYPE: ${{ inputs.agent_type }}
         run: |
@@ -90,18 +91,20 @@ jobs:
           if [ "$REAL_SESSION" = 1 ] && [ "$AGENT_TYPE" != claude-code ]; then
             echo "::error::CI has credentials for claude-code only, not '$AGENT_TYPE'."; exit 1
           fi
+          printf 'real_session=%s\n' "$REAL_SESSION" >>"$GITHUB_OUTPUT"
 
       - name: Check provider credentials
         id: provider_preflight
-        if: ${{ inputs.lane == 'provider' || inputs.lane == 'agentic' }}
+        if: ${{ steps.lane_inputs.outputs.real_session == '1' }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
+          if [[ ! "$ANTHROPIC_API_KEY" =~ [^[:space:]] ]]; then
             echo "missing=true" >>"$GITHUB_OUTPUT"
-            echo "::error::The e2e-provider environment has no ANTHROPIC_API_KEY secret."
+            echo "::error::The e2e-provider environment needs a non-blank ANTHROPIC_API_KEY secret."
             exit 1
           fi
+          echo 'missing=false' >>"$GITHUB_OUTPUT"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
@@ -131,18 +134,15 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Install Claude Code
-        if: ${{ inputs.lane == 'provider' || inputs.lane == 'agentic' }}
+        if: ${{ steps.lane_inputs.outputs.real_session == '1' }}
         run: npm install -g @anthropic-ai/claude-code@2.1.302
 
       # Into the controller's environment through --env-file; never into $OUT.
       - name: Write the provider key file
-        if: ${{ inputs.lane == 'provider' || inputs.lane == 'agentic' }}
+        if: ${{ steps.lane_inputs.outputs.real_session == '1' }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::The e2e-provider environment has no ANTHROPIC_API_KEY secret."; exit 1
-          fi
           umask 077
           printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" >"$RUNNER_TEMP/provider.env"
           echo "SWITCH_E2E_PROVIDER_ENV_FILE=$RUNNER_TEMP/provider.env" >>"$GITHUB_ENV"
@@ -167,9 +167,9 @@ jobs:
           PROVIDER_KEY_MISSING: ${{ steps.provider_preflight.outputs.missing }}
         run: |
           if [ "$PROVIDER_KEY_MISSING" = true ]; then
-            line="$LANE lane: not run (missing ANTHROPIC_API_KEY in e2e-provider)"
+            line="not run (missing or blank ANTHROPIC_API_KEY in e2e-provider)"
             printf 'line=%s\n' "$line" >>"$GITHUB_OUTPUT"
-            printf '### %s\n' "$line" >>"$GITHUB_STEP_SUMMARY"
+            printf '### %s lane: %s\n' "$LANE" "$line" >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           node --experimental-strip-types console/tooling-e2e/src/ci-summary.ts \
