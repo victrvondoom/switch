@@ -317,13 +317,13 @@ describe('ChatTimelineView agent names', () => {
     );
   };
   /** The name each agent row is headed with, its unique name included. */
-  const heads = (html: string) =>
-    [...html.matchAll(/font-semibold text-foreground-muted">(.*?)<div/g)].map((m) =>
-      m[1]!
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+  const heads = (html: string) => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return [...template.content.querySelectorAll('span.font-semibold.text-foreground-muted')].map(
+      (name) => name.textContent?.replace('@', ' @').trim()
     );
+  };
 
   it('shows the unique name beside a display name that differs, and nothing beside one that does not', () => {
     const helper = agent('a1', 'deploy-bot', 'Deploy Helper');
