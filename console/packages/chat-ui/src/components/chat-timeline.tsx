@@ -36,6 +36,7 @@ import { messageText } from '../model/message-text';
 import { personColour } from '../model/person-colour';
 import { hiddenStopRows } from '../model/stop-rows';
 import { readsAsSwitchBuddy } from '../model/switch-buddy';
+import { AbsoluteTime } from '../primitives/absolute-time';
 import { Button } from '../primitives/button';
 import type { AgentActivity } from '../stores/chat-activity-store';
 import type { ChatTimeline, PendingSend } from '../stores/chat-timeline-store';
@@ -467,16 +468,22 @@ export const ChatTimelineView = observer(function ChatTimelineView({
         if (message.sender.kind === 'system' && kickoffHeadlines.has(message.messageId))
           return null;
         const ended = turnEndNotice(message);
-        const sentAt = new Date(message.sentAt);
-        // The conversation's first message gets no separator above it; a later group does.
+        const date = new Date(message.sentAt);
+        const sentAt = Number.isFinite(date.getTime()) ? date : null;
+        const timestamp = sentAt && (
+          <AbsoluteTime value={sentAt} className="text-foreground-muted tabular-nums" />
+        );
+        // Ignore malformed timestamps when forming the dated groups.
         const newGroup =
-          previous === null
+          sentAt &&
+          (previous === null
             ? timeline.hasMore
-            : sentAt.getTime() - previous.getTime() > GROUP_GAP_MS;
-        const separator = newGroup ? (
-          <Separator className={spacing()}>{dayLabel(sentAt)}</Separator>
-        ) : null;
-        previous = sentAt;
+            : sentAt.getTime() - previous.getTime() > GROUP_GAP_MS);
+        const separator =
+          sentAt && newGroup ? (
+            <Separator className={spacing()}>{dayLabel(sentAt)}</Separator>
+          ) : null;
+        if (sentAt) previous = sentAt;
         if (separator) blockAgent = null;
         const chip = threadChip(message, find);
         const turns = turnsByMessage.get(message.messageId) ?? [];
@@ -534,7 +541,7 @@ export const ChatTimelineView = observer(function ChatTimelineView({
                 >
                   <PersonAvatar name={message.sender.name} userId={message.sender.userId} />
                   <div className="flex max-w-[85%] min-w-0 flex-col items-start gap-1">
-                    <span className="flex items-center gap-1.5 text-xs">
+                    <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
                       <span className="font-medium text-foreground-muted">
                         {message.sender.name}
                       </span>
@@ -543,6 +550,7 @@ export const ChatTimelineView = observer(function ChatTimelineView({
                           <BridgePlatformLabel bridgeType={message.source} />
                         </span>
                       )}
+                      {timestamp}
                     </span>
                     {chip && <ThreadChipButton chip={chip} />}
                     <div className="min-w-0 rounded-2xl bg-background-1 px-4 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
@@ -571,6 +579,7 @@ export const ChatTimelineView = observer(function ChatTimelineView({
                 className={spacing()}
                 kickoff={kickoff}
                 body={message.body}
+                timestamp={timestamp}
                 agent={agentOf(kickoff.agentId)}
                 serverId={serverId}
               />
@@ -582,6 +591,7 @@ export const ChatTimelineView = observer(function ChatTimelineView({
                   agent={agentLabel}
                   serverId={serverId}
                   head={head}
+                  timestamp={timestamp}
                   trailing={<ReplyButton onReply={() => onReply(message)} />}
                 >
                   <div className="flex flex-col gap-1">
@@ -869,12 +879,14 @@ const PendingBubble = observer(function PendingBubble({
 function KickoffRow({
   kickoff,
   body,
+  timestamp,
   agent,
   serverId,
   ...props
 }: {
   kickoff: ChatKickoff;
   body: string;
+  timestamp: ReactNode;
   agent: ChatAgent | null;
   serverId: string;
   id: string;
@@ -891,7 +903,7 @@ function KickoffRow({
       : { label: kickoff.displayName ?? kickoff.name, uniqueName: null };
   return (
     <div {...props} className={cn('rounded-xl border bg-background-1 px-4 py-3', props.className)}>
-      <div className="mb-1.5 flex items-center gap-2 text-xs text-foreground-muted">
+      <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
         {kickoff.agentId !== null && (
           <AgentAvatar
             agentId={kickoff.agentId}
@@ -907,6 +919,7 @@ function KickoffRow({
             <span className="text-foreground-passive"> @{sender.uniqueName}</span>
           )}
         </span>
+        {timestamp}
       </div>
       <div className="text-sm leading-relaxed">
         <ChatMarkdown>{body}</ChatMarkdown>

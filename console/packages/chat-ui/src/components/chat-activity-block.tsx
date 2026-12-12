@@ -127,6 +127,7 @@ export function AgentRow({
   agent,
   serverId,
   head,
+  timestamp,
   trailing,
   className,
   children,
@@ -135,6 +136,7 @@ export function AgentRow({
   agent: RowAgent;
   serverId: string;
   head: boolean;
+  timestamp?: ReactNode;
   trailing?: ReactNode;
 }) {
   return (
@@ -151,13 +153,20 @@ export function AgentRow({
         <span className="w-7 shrink-0" aria-hidden />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {head && (
-          <span className="mb-1 text-xs leading-4 font-semibold text-foreground-muted">
-            {agent.name}
-            {agent.uniqueName !== null && (
-              <span className="ml-1 font-normal text-foreground-passive">@{agent.uniqueName}</span>
+        {(head || timestamp) && (
+          <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs leading-4">
+            {head && (
+              <span className="font-semibold text-foreground-muted">
+                {agent.name}
+                {agent.uniqueName !== null && (
+                  <span className="ml-1 font-normal text-foreground-passive">
+                    @{agent.uniqueName}
+                  </span>
+                )}
+              </span>
             )}
-          </span>
+            {timestamp}
+          </div>
         )}
         {children}
       </div>

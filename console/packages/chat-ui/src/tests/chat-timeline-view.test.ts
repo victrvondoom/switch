@@ -69,6 +69,64 @@ describe('ChatTimelineView', () => {
   });
 });
 
+describe('ChatTimelineView message times', () => {
+  const renderTimeline = (timeline: ChatTimeline) =>
+    renderInDom(
+      withChatHost(
+        createElement(ChatTimelineView, {
+          serverId: 's',
+          timeline,
+          agents: [],
+          people: [],
+          activities: [],
+          onReply: () => {},
+          entrance: NO_ENTRANCE,
+          direct: false,
+        })
+      )
+    ).container;
+
+  it('shows a local date and time on every human and agent message, including grouped replies', () => {
+    const timeline = new ChatTimeline('room-1', api);
+    const sender = {
+      clientId: 'c',
+      name: 'helper',
+      kind: 'agent' as const,
+      agentId: 'a1',
+      userId: null,
+    };
+    const sent = [5, 7, 9].map((minute) => new Date(2020, 5, 8, 9, minute).toISOString());
+
+    timeline.apply({ ...message(1, 'me', 'Alice'), sentAt: sent[0] });
+    timeline.apply({ ...message(2, 'helper-user', 'helper'), sentAt: sent[1], sender });
+    timeline.apply({ ...message(3, 'helper-user', 'helper'), sentAt: sent[2], sender });
+    const container = renderTimeline(timeline);
+    const label = (seq: number) => container.querySelector(`#chat-message-m${seq} time`);
+
+    for (const [index, clock] of ['09:05', '09:07', '09:09'].entries()) {
+      const element = label(index + 1);
+      expect(element?.getAttribute('datetime')).toBe(sent[index]);
+      expect(element?.textContent).toBe(`Jun 8 2020, ${clock}`);
+    }
+    expect(container.querySelector('#chat-message-m3')?.textContent).not.toContain('helper');
+  });
+
+  it('leaves an invalid sentAt unstamped without breaking a paged timeline', () => {
+    const timeline = new ChatTimeline('room-1', api);
+    timeline.hasMore = true;
+    timeline.apply({ ...message(1, 'me', 'Alice'), sentAt: 'unavailable' });
+    const sentAt = '2020-06-08T10:15:00-04:00';
+    timeline.apply({ ...message(2, 'other', 'Bob'), sentAt });
+    const container = renderTimeline(timeline);
+
+    expect(container.querySelector('#chat-message-m1')?.textContent).toContain('body 1');
+    expect(container.querySelector('#chat-message-m1 time')).toBeNull();
+    expect(container.querySelector('#chat-message-m2 time')?.getAttribute('datetime')).toBe(
+      '2020-06-08T14:15:00.000Z'
+    );
+  });
+});
+
 describe('ChatTimelineView thread replies', () => {
   it('puts the reply reference under the sender and above the body, for agents and people alike', () => {
     const timeline = new ChatTimeline('room-1', api);
